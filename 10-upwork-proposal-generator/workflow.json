@@ -1,0 +1,38 @@
+{
+  "name": "Upwork Proposal Generator",
+  "nodes": [
+    {
+      "parameters": {"httpMethod":"POST","path":"generate-proposal","options":{}},
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,"position": [0,0],"id": "p001","name": "Receive Job",
+      "webhookId": "propgen-0001-0001-0001-000000000001"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OLLAMA_URL || 'http://localhost:11434' }}/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama3.2\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an expert freelancer writing Upwork proposals. Write concise, professional proposals (150-200 words). Start with the client's specific problem. Show relevant experience. End with a clear CTA. Never use generic phrases like 'I am interested in your project'.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Write a proposal for this job:\\n\\n{{ $json.body.job_description }}\\n\\nMy skills: n8n automation, self-hosted AI/LLM, Telegram bots, Docker, Python, workflow automation.\"\n    }\n  ],\n  \"stream\": false\n}",
+        "options": {"timeout": 60000}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,"position": [220,0],"id": "p002","name": "Generate via LLM"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "=📝 Proposal Ready:\n\n{{ $json.message.content }}\n\n---\n💡 Review, personalize, and send!",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,"position": [440,0],"id": "p003","name": "Send to Telegram",
+      "credentials": {"telegramApi": {"id": "YOUR_CRED","name": "Telegram"}}
+    }
+  ],
+  "connections": {
+    "Receive Job":{"main":[[{"node":"Generate via LLM","type":"main","index":0}]]},
+    "Generate via LLM":{"main":[[{"node":"Send to Telegram","type":"main","index":0}]]}
+  },
+  "settings": {"executionOrder": "v1"}
+}

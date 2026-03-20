@@ -1,0 +1,48 @@
+{
+  "name": "CRM Lead Automation",
+  "nodes": [
+    {
+      "parameters": {"httpMethod": "POST","path": "new-lead","options": {}},
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,"position": [0,0],"id": "w001","name": "Lead Webhook",
+      "webhookId": "abc12345-0001-0001-0001-000000000001"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json.body;\nconst name = data.name || data.first_name + ' ' + (data.last_name||'');\nconst email = data.email || '';\nconst phone = data.phone || data.tel || '';\nconst message = data.message || data.comment || '';\nconst source = $input.first().json.headers?.referer || 'website';\nreturn [{ json: { name: name.trim(), email, phone, message, source, timestamp: new Date().toISOString() }}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,"position": [220,0],"id": "w002","name": "Parse Lead"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-CRM.com/api/v1/leads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"name\": \"{{ $json.name }}\", \"email\": \"{{ $json.email }}\", \"phone\": \"{{ $json.phone }}\", \"source\": \"{{ $json.source }}\" }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,"position": [440,0],"id": "w003","name": "Create CRM Deal"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "=🔥 New Lead!\n\n👤 {{ $('Parse Lead').item.json.name }}\n📧 {{ $('Parse Lead').item.json.email }}\n📱 {{ $('Parse Lead').item.json.phone }}\n💬 {{ $('Parse Lead').item.json.message }}\n🌐 {{ $('Parse Lead').item.json.source }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,"position": [660,0],"id": "w004","name": "Notify Sales",
+      "credentials": {"telegramApi": {"id": "YOUR_CRED","name": "Telegram"}}
+    }
+  ],
+  "connections": {
+    "Lead Webhook":{"main":[[{"node":"Parse Lead","type":"main","index":0}]]},
+    "Parse Lead":{"main":[[{"node":"Create CRM Deal","type":"main","index":0}]]},
+    "Create CRM Deal":{"main":[[{"node":"Notify Sales","type":"main","index":0}]]}
+  },
+  "settings": {"executionOrder": "v1"}
+}

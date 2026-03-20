@@ -1,0 +1,50 @@
+{
+  "name": "Multi-Source RSS Job Aggregator",
+  "nodes": [
+    {
+      "parameters": {"rule": {"interval": [{"field": "hours","hoursInterval": 1}]}},
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,"position": [0,0],"id": "a001","name": "Hourly"
+    },
+    {
+      "parameters": {"method":"GET","url":"https://www.fl.ru/rss/all.xml","options":{}},
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,"position": [220,-100],"id": "a002","name": "FL.ru All"
+    },
+    {
+      "parameters": {"method":"GET","url":"https://www.fl.ru/rss/all.xml?subcategory=1","options":{}},
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,"position": [220,100],"id": "a003","name": "FL.ru IT"
+    },
+    {
+      "parameters": {"mode":"append"},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,"position": [440,0],"id": "a004","name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Route jobs to different Telegram chats by keyword\nconst ROUTES = [\n  { keywords: ['n8n','автоматизация','webhook','интеграция'], chatId: 'CHAT_AUTOMATION', label: '⚡ Automation' },\n  { keywords: ['python','парсер','скрипт','бот'], chatId: 'CHAT_PYTHON', label: '🐍 Python/Bots' },\n  { keywords: ['сайт','wordpress','bitrix','frontend'], chatId: 'CHAT_WEB', label: '🌐 Web' },\n];\nconst sd=$getWorkflowStaticData('global');\nif(!sd.seen)sd.seen={};\nconst weekAgo=Date.now()-7*24*60*60*1000;\nfor(const id of Object.keys(sd.seen)){if(sd.seen[id]<weekAgo)delete sd.seen[id];}\nconst results=[];\nconst items=$input.all();\nfor(const item of items){\n  const body=item.json.data||'';\n  if(!body)continue;\n  function xt(xml,tag){const re=new RegExp('<'+tag+'[^>]*><!\\\\[CDATA\\\\[([\\\\s\\\\S]*?)\\\\]\\\\]></'+tag+'>|<'+tag+'[^>]*>([^<]*)</'+tag+'>','i');const m=re.exec(xml);return m?(m[1]||m[2]||'').trim():'';}\n  const ir=/<item>([\\s\\S]*?)<\\/item>/gi;let m;\n  while((m=ir.exec(body))!==null){\n    const x=m[1];const title=xt(x,'title');const link=xt(x,'link');const desc=xt(x,'description');\n    if(!link||sd.seen[link])continue;\n    const ft=(title+desc).toLowerCase();\n    for(const route of ROUTES){\n      const kw=route.keywords.find(k=>ft.includes(k));\n      if(kw){\n        sd.seen[link]=Date.now();\n        const clean=title.replace(/\\s*\\(Бюджет:[^)]*\\)/gi,'').trim();\n        results.push({json:{title:clean,url:link,keyword:kw,chatId:route.chatId,label:route.label}});\n        break;\n      }\n    }\n  }\n}\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,"position": [660,0],"id": "a005","name": "Filter & Route"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.label }} {{ $json.title }}\n🔑 {{ $json.keyword }}\n🔗 {{ $json.url }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,"position": [880,0],"id": "a006","name": "Send to Team",
+      "credentials": {"telegramApi": {"id": "YOUR_CRED","name": "Telegram"}}
+    }
+  ],
+  "connections": {
+    "Hourly":{"main":[[{"node":"FL.ru All","type":"main","index":0},{"node":"FL.ru IT","type":"main","index":0}]]},
+    "FL.ru All":{"main":[[{"node":"Merge","type":"main","index":0}]]},
+    "FL.ru IT":{"main":[[{"node":"Merge","type":"main","index":1}]]},
+    "Merge":{"main":[[{"node":"Filter & Route","type":"main","index":0}]]},
+    "Filter & Route":{"main":[[{"node":"Send to Team","type":"main","index":0}]]}
+  },
+  "settings": {"executionOrder": "v1"}
+}

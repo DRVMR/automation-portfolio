@@ -1,0 +1,38 @@
+{
+  "name": "FL.ru Job Notifier",
+  "nodes": [
+    {
+      "parameters": {"rule": {"interval": [{"field": "hours","hoursInterval": 2}]}},
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2, "position": [0,0], "id": "node-001", "name": "Schedule"
+    },
+    {
+      "parameters": {"method": "GET","url": "https://www.fl.ru/rss/all.xml","options": {}},
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2, "position": [220,0], "id": "node-002", "name": "Fetch RSS"
+    },
+    {
+      "parameters": {
+        "jsCode": "const KEYWORDS=['автоматизация','telegram бот','парсер','скрипт','n8n','webhook','интеграция'];\nconst sd=$getWorkflowStaticData('global');\nif(!sd.seen)sd.seen={};\nconst weekAgo=Date.now()-7*24*60*60*1000;\nfor(const id of Object.keys(sd.seen)){if(sd.seen[id]<weekAgo)delete sd.seen[id];}\nconst body=$input.first().json.data||'';\nif(!body)return[];\nfunction xt(xml,tag){const re=new RegExp('<'+tag+'[^>]*><!\\\\[CDATA\\\\[([\\\\s\\\\S]*?)\\\\]\\\\]></'+tag+'>|<'+tag+'[^>]*>([^<]*)</'+tag+'>','i');const m=re.exec(xml);return m?(m[1]||m[2]||'').trim():'';}\nconst results=[];const ir=/<item>([\\s\\S]*?)<\\/item>/gi;let m;\nwhile((m=ir.exec(body))!==null){const x=m[1];const title=xt(x,'title');const link=xt(x,'link');const desc=xt(x,'description');const cat=xt(x,'category');const ft=(title+desc+cat).toLowerCase();const kw=KEYWORDS.find(k=>ft.includes(k));if(!kw)continue;if(sd.seen[link])continue;sd.seen[link]=Date.now();const clean=title.replace(/\\s*\\(Бюджет:[^)]*\\)/gi,'').trim();results.push({json:{title:clean,url:link,keyword:kw,category:cat}});}\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2, "position": [440,0], "id": "node-003", "name": "Filter & Dedup"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "=🔔 {{ $json.title }}\n🔑 {{ $json.keyword }}\n🔗 {{ $json.url }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2, "position": [660,0], "id": "node-004", "name": "Notify",
+      "credentials": {"telegramApi": {"id": "YOUR_CRED_ID","name": "Telegram Bot"}}
+    }
+  ],
+  "connections": {
+    "Schedule":{"main":[[{"node":"Fetch RSS","type":"main","index":0}]]},
+    "Fetch RSS":{"main":[[{"node":"Filter & Dedup","type":"main","index":0}]]},
+    "Filter & Dedup":{"main":[[{"node":"Notify","type":"main","index":0}]]}
+  },
+  "settings": {"executionOrder": "v1"}
+}
